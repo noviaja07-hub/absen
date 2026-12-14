@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1e50a0">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Absen & Kasbon</title>
+<style>
+*{box-sizing:border-box;font-family:sans-serif}
+body{margin:0;background:#f2f2f2;padding:12px}
+h1{text-align:center;background:#1e50a0;color:#fff;padding:14px;border-radius:14px;font-size:20px}
+.card{background:#fff;border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 2px 6px #0001}
+label{font-weight:bold;font-size:13px}
+input,select{width:100%;padding:10px;margin:6px 0 10px;border:1px solid #ddd;border-radius:10px;font-size:15px}
+button{width:100%;padding:12px;border:0;border-radius:10px;font-weight:bold;font-size:15px;cursor:pointer}
+.btn-add{background:#00883c;color:#fff}
+.btn-del{background:#e00;color:#fff;padding:6px 10px;width:auto;font-size:12px}
+.btn-orang{background:#1e50a0;color:#fff;padding:8px 12px;width:auto;font-size:13px}
+.btn-orang.active{background:#ff9500;color:#000}
+.btn-dl{background:#7800b4;color:#fff}
+.btn-dl:disabled{background:#aaa;color:#eee}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.total{background:#00883c;color:#fff;font-size:18px;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid #eee;padding:6px;text-align:center}
+.kasbon-item{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+.kasbon-item span{flex:1;text-align:left;font-size:14px}
+.chip-wrap{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#overlay{display:none;position:fixed;inset:0;background:#000c;z-index:9;padding:14px;overflow:auto;text-align:center}
+#overlay img{max-width:100%;border-radius:10px;background:#fff}
+#overlay a,#overlay button{display:block;margin:10px auto;max-width:420px;text-decoration:none;text-align:center}
+#overlay p{color:#fff;font-size:13px}
+</style>
+</head>
+<body>
+<h1>ABSEN & KASBON<br><span style="font-size:13px;font-weight:normal">Maks 10 Orang</span></h1>
+
+<div class="card">
+<h3>👥 Daftar Orang (Maks 10)</h3>
+<div class="chip-wrap" id="chipOrang"></div>
+<div class="row">
+<input type="text" id="namaBaru" placeholder="Nama: Novi, Dika...">
+<input type="number" id="harianBaru" placeholder="Harian" value="115000">
+</div>
+<button class="btn-add" onclick="tambahOrang()">+ Tambah Orang</button>
+</div>
+
+<div class="card">
+<h3 id="judulOrang">-</h3>
+<label>Harian <span id="labelOrang">-</span> (Rp)</label>
+<input type="number" id="harian" value="115000" oninput="ubahHarian()">
+<label>Bulan</label>
+<input type="text" id="bulan" value="Januari 2027" oninput="ubahBulan()">
+</div>
+
+<div class="card">
+<h3>📅 Absen</h3>
+<label>Tanggal</label>
+<input type="date" id="tgl" value="2027-01-01">
+<label>Status</label>
+<select id="status">
+<option value="1">1 - Penuh</option>
+<option value="0.5">/ - Setengah Hari</option>
+<option value="0">- - Libur</option>
+</select>
+<button class="btn-add" onclick="tambahAbsen()">+ Tambah Absen</button>
+<table id="tabelAbsen"></table>
+<p id="infoHari" style="text-align:center;color:#888;font-size:13px"></p>
+</div>
+
+<div class="card">
+<h3>💸 Kasbon</h3>
+<div class="row">
+<input type="text" id="ketKasbon" placeholder="TF, QRIS, Makan, Rokok...">
+<input type="number" id="nomKasbon" placeholder="Nominal">
+</div>
+<button class="btn-add" onclick="tambahKasbon()" style="background:#c00">+ Tambah Kasbon</button>
+<div id="listKasbon"></div>
+</div>
+
+<div class="card total" id="hasil">SISA: Rp 0</div>
+
+<div class="card">
+<h3>📸 Download Gambar</h3>
+<button id="btnDl" class="btn-dl" onclick="downloadGambar()">⬇ Download Gambar</button>
+<p id="dlInfo" style="text-align:center;color:#888;font-size:13px">Butuh 15 hari absen dulu baru bisa download</p>
+</div>
+
+<div class="card">
+<h3>📊 Rekap Semua Orang</h3>
+<div id="rekapAll"></div>
+<button onclick="hapusOrangAktif()" style="background:#c00;color:#fff">Hapus Orang Ini</button>
+</div>
+<button onclick="hapusSemua()" style="background:#333;color:#fff;margin-top:8px">Hapus Semua Data</button>
+
+<div id="overlay">
+<p>Tekan lama gambar lalu pilih "Simpan gambar", atau pakai tombol di bawah.</p>
+<img id="ovImg" alt="Hasil">
+<a id="ovLink" class="btn-dl" style="padding:12px;border-radius:10px;font-weight:bold;color:#fff" download="absen.png">⬇ Simpan Gambar</a>
+<button onclick="tutupOverlay()" style="background:#fff;color:#000">Tutup</button>
+</div>
+
+<script>
+var KEY='absen_kasbon_v1';
+var data={orang:[],aktif:0,bulan:'Januari 2027'};
+
+function simpan(){ try{ localStorage.setItem(KEY,JSON.stringify(data)); }catch(e){} }
+function muat(){
+  try{
+    var s=localStorage.getItem(KEY);
+    if(s){ var d=JSON.parse(s); if(d&&d.orang&&d.orang.length>=0){ data=d; if(!data.bulan) data.bulan='Januari 2027'; if(!(data.aktif>=0)) data.aktif=0; } }
+  }catch(e){}
+}
+function $(id){return document.getElementById(id)}
+function cur(){return data.orang[data.aktif]}
+function rp(n){return 'Rp '+Math.round(n).toLocaleString('id-ID')}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function fmtTgl(t){var p=t.split('-'); return p.length==3?p[2]+'/'+p[1]+'/'+p[0]:t}
+function lblStatus(s){return s==1?'1':(s==0.5?'/':'-')}
+function hitung(o){
+  var masuk=0,gaji=0;
+  o.absen.forEach(function(a){masuk+=a.status; gaji+=a.status*o.harian;});
+  var kas=o.kasbon.reduce(function(s,x){return s+x.nom},0);
+  return {masuk:masuk,gaji:gaji,kas:kas,sisa:gaji-kas};
+}
+
+function tambahOrang(){
+  var n=$('namaBaru').value.trim();
+  var h=parseFloat($('harianBaru').value||115000);
+  if(!n){alert('Isi nama dulu!');return;}
+  if(data.orang.length>=10){alert('Maks 10 orang!');return;}
+  data.orang.push({nama:n,harian:h,absen:[],kasbon:[]});
+  data.aktif=data.orang.length-1; $('namaBaru').value=''; render();
+}
+function pilihOrang(i){data.aktif=i; render();}
+function hapusOrangAktif(){
+  if(!cur()) return;
+  if(!confirm('Hapus '+cur().nama+'?')) return;
+  data.orang.splice(data.aktif,1); data.aktif=0; render();
+}
+function ubahHarian(){ if(!cur()) return; cur().harian=parseFloat($('harian').value||0); render(true); }
+function ubahBulan(){ data.bulan=$('bulan').value; simpan(); }
+function tambahAbsen(){
+  if(!cur()){alert('Tambah orang dulu!');return;}
+  var t=$('tgl').value, s=parseFloat($('status').value);
+  if(!t){alert('Pilih tanggal!');return;}
+  var ada=cur().absen.filter(function(a){return a.tgl==t})[0];
+  if(ada){ ada.status=s; } else { cur().absen.push({tgl:t,status:s}); }
+  // otomatis maju ke tanggal berikutnya
+  var d=new Date(t+'T00:00:00'); d.setDate(d.getDate()+1);
+  var p=function(n){return (n<10?'0':'')+n};
+  $('tgl').value=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+  render();
+}
+function tambahKasbon(){
+  if(!cur()){alert('Tambah orang dulu!');return;}
+  var k=$('ketKasbon').value||'Kasbon', n=parseFloat($('nomKasbon').value||0);
+  if(!n){alert('Isi nominal!');return;}
+  cur().kasbon.push({ket:k,nom:n}); $('nomKasbon').value=''; $('ketKasbon').value=''; render();
+}
+function hapus(i,jenis){ if(jenis=='a') cur().absen.splice(i,1); if(jenis=='k') cur().kasbon.splice(i,1); render(); }
+function hapusSemua(){ if(confirm('Hapus semua?')){data={orang:[],aktif:0,bulan:data.bulan}; render();} }
+
+function render(skipHarian){
+  // chip orang
+  var ch='';
+  data.orang.forEach(function(o,i){
+    ch+='<button class="btn-orang'+(i==data.aktif?' active':'')+'" onclick="pilihOrang('+i+')">'+esc(o.nama)+'</button>';
+  });
+  $('chipOrang').innerHTML=ch;
+  if(!skipHarian) $('bulan').value=data.bulan;
+
+  var o=cur();
+  if(!o){
+    $('judulOrang').textContent='-'; $('labelOrang').textContent='-';
+    if(!skipHarian) $('harian').value=115000;
+    $('tabelAbsen').innerHTML=''; $('infoHari').textContent='';
+    $('listKasbon').innerHTML=''; $('hasil').textContent='SISA: Rp 0';
+    $('btnDl').disabled=true; $('dlInfo').textContent='Tambah orang dulu';
+    $('rekapAll').innerHTML='<p style="text-align:center;color:#888;font-size:13px">Belum ada orang</p>';
+    simpan(); return;
+  }
+  $('judulOrang').textContent='👤 '+o.nama; $('labelOrang').textContent=o.nama;
+  if(!skipHarian) $('harian').value=o.harian;
+
+  // tabel absen (urut tanggal)
+  var idx=o.absen.map(function(a,i){return i}).sort(function(a,b){return o.absen[a].tgl<o.absen[b].tgl?-1:1});
+  var t='<tr><th>Tanggal</th><th>Status</th><th>Gaji</th><th></th></tr>';
+  idx.forEach(function(i){
+    var a=o.absen[i];
+    t+='<tr><td>'+fmtTgl(a.tgl)+'</td><td>'+lblStatus(a.status)+'</td><td>'+rp(a.status*o.harian)+'</td><td><button class="btn-del" onclick="hapus('+i+',\'a\')">✕</button></td></tr>';
+  });
+  $('tabelAbsen').innerHTML=t;
+
+  // kasbon
+  var k='';
+  o.kasbon.forEach(function(x,i){
+    k+='<div class="kasbon-item"><span>'+esc(x.ket)+' : <b>'+rp(x.nom)+'</b></span><button class="btn-del" onclick="hapus('+i+',\'k\')">✕</button></div>';
+  });
+  $('listKasbon').innerHTML=k;
+
+  var h=hitung(o);
+  $('infoHari').textContent='Masuk '+h.masuk+' hari ('+o.absen.length+' hari tercatat)';
+  $('hasil').textContent='SISA: '+rp(h.sisa);
+  $('hasil').style.background=h.sisa<0?'#c00':'#00883c';
+
+  var ok=o.absen.length>=15;
+  $('btnDl').disabled=!ok;
+  $('dlInfo').textContent=ok?'Siap download gambar '+o.nama:'Butuh 15 hari absen dulu baru bisa download ('+o.absen.length+'/15)';
+
+  // rekap semua
+  var r='<table><tr><th>Nama</th><th>Hari</th><th>Gaji</th><th>Kasbon</th><th>Sisa</th></tr>';
+  var tg=0,tk=0,ts=0;
+  data.orang.forEach(function(p,i){
+    var q=hitung(p); tg+=q.gaji; tk+=q.kas; ts+=q.sisa;
+    r+='<tr onclick="pilihOrang('+i+')" style="cursor:pointer'+(i==data.aktif?';background:#fff3e0':'')+'"><td>'+esc(p.nama)+'</td><td>'+q.masuk+'</td><td>'+rp(q.gaji)+'</td><td>'+rp(q.kas)+'</td><td><b>'+rp(q.sisa)+'</b></td></tr>';
+  });
+  r+='<tr style="background:#eee;font-weight:bold"><td>Total</td><td></td><td>'+rp(tg)+'</td><td>'+rp(tk)+'</td><td>'+rp(ts)+'</td></tr></table>';
+  $('rekapAll').innerHTML=r;
+  simpan();
+}
+
+function downloadGambar(){
+  var o=cur();
+  if(!o){alert('Tambah orang dulu!');return;}
+  if(o.absen.length<15){alert('Belum 15 hari! Baru '+o.absen.length+' hari.');return;}
+  var h=hitung(o);
+  var rows=o.kasbon.length||1;
+  var yEnd=240+rows*32+20+40;
+  var W=900, H=yEnd+90+40;
+  var c=document.createElement('canvas'); c.width=W; c.height=H;
+  var x=c.getContext('2d');
+  x.fillStyle='#f2f2f2'; x.fillRect(0,0,W,H);
+  x.fillStyle='#1e50a0'; x.fillRect(20,20,860,80);
+  x.fillStyle='#fff'; x.font='bold 32px sans-serif'; x.textAlign='center';
+  x.fillText(o.nama.toUpperCase()+' - '+(data.bulan||'').toUpperCase(),450,72);
+  x.fillStyle='#000'; x.textAlign='left'; x.font='bold 24px sans-serif';
+  x.fillText('Masuk: '+h.masuk+' hari',40,140);
+  x.fillText('Gaji: '+rp(h.gaji),40,175);
+  x.fillText('Kasbon:',40,210);
+  x.font='22px sans-serif'; var y=240;
+  if(!o.kasbon.length){ x.fillText('- (tidak ada)',60,y); y+=32; }
+  o.kasbon.forEach(function(k){ x.fillText('- '+k.ket+' : '+rp(k.nom),60,y); y+=32; });
+  y+=20;
+  x.font='bold 24px sans-serif';
+  x.fillText('Total Kasbon: '+rp(h.kas),40,y+10);
+  y+=40;
+  x.fillStyle=h.sisa<0?'#c00':'#00883c'; x.fillRect(20,y,860,90);
+  x.fillStyle='#fff'; x.textAlign='center'; x.font='bold 36px sans-serif';
+  x.fillText('SISA: '+rp(h.sisa),450,y+58);
+
+  var nama='absen-'+o.nama.replace(/[^a-z0-9]+/gi,'-')+'.png';
+  c.toBlob(function(b){
+    var f=null;
+    try{ f=new File([b],nama,{type:'image/png'}); }catch(e){}
+    if(f && navigator.canShare && navigator.canShare({files:[f]}) && navigator.share){
+      navigator.share({files:[f],title:nama}).catch(function(){ tampilOverlay(c,nama); });
+    } else { tampilOverlay(c,nama); }
+  },'image/png');
+}
+function tampilOverlay(c,nama){
+  var u=c.toDataURL('image/png');
+  $('ovImg').src=u; $('ovLink').href=u; $('ovLink').setAttribute('download',nama);
+  $('overlay').style.display='block';
+}
+function tutupOverlay(){ $('overlay').style.display='none'; }
+
+muat();
+render();
+</script>
+</body>
+</html>
